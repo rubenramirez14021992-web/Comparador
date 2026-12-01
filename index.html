@@ -3,11 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Comparador Global en Vivo</title>
-  <!-- Librería de Mapas Gratis -->
+  <title>Comparador Global con Fotos</title>
   <link rel="stylesheet" href="https://unpkg.com" />
   <script src="https://unpkg.com"></script>
-  <!-- Librería de Base de Datos Supabase -->
   <script src="https://jsdelivr.net"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -27,11 +25,13 @@
     .contenedor { padding: 12px 16px; }
     #vistaMapa { display: none; height: 62vh; width: 100%; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 1; }
     
-    .card { background: white; border-radius: 12px; padding: 15px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
-    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .producto-titulo { font-weight: 700; font-size: 1.05rem; margin: 0; }
-    .precio { font-size: 1.25rem; font-weight: 800; color: #16a34a; white-space: nowrap; }
-    .meta { font-size: 0.85rem; color: #64748b; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .card { background: white; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+    .card-top { display: flex; gap: 12px; align-items: flex-start; }
+    .producto-img { width: 85px; height: 85px; border-radius: 10px; object-fit: cover; background: #e2e8f0; flex-shrink: 0; border: 1px solid #cbd5e1; }
+    .card-info { flex: 1; min-width: 0; }
+    .producto-titulo { font-weight: 700; font-size: 1.02rem; margin: 0 0 4px 0; }
+    .precio { font-size: 1.25rem; font-weight: 800; color: #16a34a; display: block; margin-bottom: 4px; }
+    .meta { font-size: 0.83rem; color: #64748b; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .stock { background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 6px; font-weight: 600; }
     .acciones { display: flex; gap: 8px; }
     .btn-wa { flex: 2; background: #25D366; color: white; font-weight: 700; text-decoration: none; text-align: center; padding: 11px; border-radius: 8px; font-size: 0.9rem; }
@@ -40,6 +40,9 @@
     .fab { position: fixed; bottom: 20px; right: 20px; background: #2563eb; color: white; border: none; width: auto; padding: 14px 20px; border-radius: 30px; font-weight: 700; box-shadow: 0 4px 12px rgba(37,99,235,0.4); cursor: pointer; z-index: 1000; }
     .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 2000; padding: 16px; overflow-y: auto; }
     .modal-content { background: white; border-radius: 12px; padding: 18px; max-width: 500px; margin: 10px auto; }
+    .btn-foto { background: #f1f5f9; color: #0f172a; border: 2px dashed #94a3b8; font-weight: 600; text-align: center; cursor: pointer; }
+    .preview-box { text-align: center; margin-bottom: 10px; display: none; }
+    .preview-box img { max-height: 140px; border-radius: 8px; border: 1px solid #cbd5e1; }
     .btn-gps-form { background: #0ea5e9; color: white; border: none; font-weight: 600; }
     .cerrar { background: #e2e8f0; color: #334155; border: none; margin-top: 4px; }
     .estado-carga { text-align: center; color: #64748b; padding: 30px 10px; font-size: 0.95rem; }
@@ -79,6 +82,13 @@
 <div class="modal" id="modalPublicar">
   <div class="modal-content">
     <h2 style="margin-top:0; font-size:1.15rem;">Publicar Producto o Servicio</h2>
+    
+    <input type="file" id="inputFoto" accept="image/*" style="display:none" onchange="procesarFoto(event)">
+    <button type="button" class="btn-foto" onclick="document.getElementById('inputFoto').click()">📷 Tomar Foto o Subir Imagen</button>
+    <div class="preview-box" id="previewBox">
+      <img id="imgPreview" src="" alt="Vista previa">
+    </div>
+
     <input type="text" id="nuevoNombre" placeholder="Nombre exacto (ej. Taladro Bosch 550W)">
     <input type="number" id="nuevoPrecio" step="0.01" placeholder="Precio">
     <input type="number" id="nuevoStock" placeholder="Stock disponible (ej. 10)">
@@ -93,32 +103,55 @@
 </div>
 
 <script>
-  // 1. Conexión a tu base de datos real en Supabase
   const SUPABASE_URL = 'https://supabase.co';
   const SUPABASE_KEY = 'sb_publishable_UNAGU727_9jqauoClzvgqg_tzegbOzy';
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  // 2. Moneda automática mundial
   const mapaMonedas = {
     'BO': 'Bs.', 'US': 'USD $', 'MX': 'MXN $', 'AR': 'ARS $', 'CO': 'COP $',
     'CL': 'CLP $', 'PE': 'S/', 'ES': '€', 'BR': 'R$', 'EC': 'USD $', 'PY': 'Gs.', 'UY': '$U'
   };
-  const region = (navigator.language.split('-') || 'BO').toUpperCase();
+  const region = (navigator.language.split('-')[1] || 'BO').toUpperCase();
   const moneda = mapaMonedas[region] || '$';
   document.getElementById('monedaBadge').innerText = moneda;
 
-  // 3. Variables de estado
   let userLat = -17.7833;
   let userLon = -63.1821;
   let nuevaLat = null;
   let nuevaLon = null;
+  let imagenBase64 = null;
   let ordenActual = 'precio';
   let vistaActual = 'lista';
   let mapa = null;
   let capaMarcadores = null;
   let productos = [];
 
-  // Cargar productos reales desde Supabase
+  function procesarFoto(event) {
+    const archivo = event.target.files[0];
+    if (!archivo) return;
+
+    const lector = new FileReader();
+    lector.onload = function(e) {
+      const img = new Image();
+      img.onload = function() {
+        const canvas = document.createElement('canvas');
+        const maxAncho = 450;
+        const escala = maxAncho / img.width;
+        canvas.width = maxAncho;
+        canvas.height = img.height * escala;
+
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        imagenBase64 = canvas.toDataURL('image/jpeg', 0.72);
+        document.getElementById('imgPreview').src = imagenBase64;
+        document.getElementById('previewBox').style.display = 'block';
+      };
+      img.src = e.target.result;
+    };
+    lector.readAsDataURL(archivo);
+  }
+
   async function cargarProductosDesdeNube() {
     const { data, error } = await db
       .from('productos')
@@ -159,48 +192,3 @@
           document.getElementById('gpsBadge').innerText = "⚠️ Activar ubicación";
           document.getElementById('gpsBadge').style.background = "#ef4444";
         },
-        { enableHighAccuracy: true }
-      );
-    }
-  }
-
-  function capturarGPSVendedor() {
-    const btn = document.getElementById('btnCapturarGPS');
-    btn.innerText = "Detectando satélites...";
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        nuevaLat = pos.coords.latitude;
-        nuevaLon = pos.coords.longitude;
-        btn.innerText = "✅ Ubicación GPS capturada";
-        btn.style.background = "#16a34a";
-        const info = document.getElementById('infoCoords');
-        info.style.display = 'block';
-        info.innerText = `Coordenadas: ${nuevaLat.toFixed(5)}, ${nuevaLon.toFixed(5)}`;
-      },
-      () => {
-        alert("Activa el GPS/Ubicación de tu teléfono y dale permiso al navegador.");
-        btn.innerText = "📍 Reintentar GPS";
-      },
-      { enableHighAccuracy: true }
-    );
-  }
-
-  function inicializarMapa() {
-    if (!mapa) {
-      mapa = L.map('vistaMapa').setView([userLat, userLon], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap'
-      }).addTo(mapa);
-      capaMarcadores = L.layerGroup().addTo(mapa);
-    }
-    setTimeout(() => { mapa.invalidateSize(); }, 200);
-  }
-
-  function actualizarMarcadoresMapa(lista) {
-    if (!mapa) return;
-    capaMarcadores.clearLayers();
-    
-    L.circleMarker([userLat, userLon], {
-      radius: 8, fillColor: "#2563eb", color: "#fff", weight: 2, fillOpacity: 1
-    }).addTo(capaMarcadores).bindPopup("<b>Tú estás aquí</b>");
-
