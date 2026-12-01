@@ -16,15 +16,12 @@
     .badge { background: #3b82f6; font-size: 0.72rem; padding: 4px 8px; border-radius: 12px; cursor: pointer; }
     .badge-gps { background: #10b981; }
     input, button { width: 100%; padding: 11px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.95rem; margin-bottom: 8px; }
-    
     .controles { padding: 10px 16px 0; display: flex; flex-direction: column; gap: 8px; }
     .fila-botones { display: flex; gap: 8px; }
     .fila-botones button { background: white; color: #334155; font-weight: 600; border: 1px solid #cbd5e1; cursor: pointer; margin-bottom: 0; padding: 9px; font-size: 0.85rem; }
     .fila-botones button.activo { background: #0f172a; color: white; border-color: #0f172a; }
-    
     .contenedor { padding: 12px 16px; }
     #vistaMapa { display: none; height: 62vh; width: 100%; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 1; }
-    
     .card { background: white; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
     .card-top { display: flex; gap: 12px; align-items: flex-start; }
     .producto-img { width: 85px; height: 85px; border-radius: 10px; object-fit: cover; background: #e2e8f0; flex-shrink: 0; border: 1px solid #cbd5e1; }
@@ -36,7 +33,6 @@
     .acciones { display: flex; gap: 8px; }
     .btn-wa { flex: 2; background: #25D366; color: white; font-weight: 700; text-decoration: none; text-align: center; padding: 11px; border-radius: 8px; font-size: 0.9rem; }
     .btn-ruta { flex: 1; background: #e2e8f0; color: #1e293b; font-weight: 600; text-decoration: none; text-align: center; padding: 11px; border-radius: 8px; font-size: 0.9rem; }
-    
     .fab { position: fixed; bottom: 20px; right: 20px; background: #2563eb; color: white; border: none; width: auto; padding: 14px 20px; border-radius: 30px; font-weight: 700; box-shadow: 0 4px 12px rgba(37,99,235,0.4); cursor: pointer; z-index: 1000; }
     .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 2000; padding: 16px; overflow-y: auto; }
     .modal-content { background: white; border-radius: 12px; padding: 18px; max-width: 500px; margin: 10px auto; }
@@ -55,7 +51,7 @@
     <span>Comparador Local</span>
     <div class="badges">
       <span class="badge badge-gps" id="gpsBadge" onclick="obtenerUbicacionUsuario()">📍 Activar GPS</span>
-      <span class="badge" id="monedaBadge">...</span>
+      <span class="badge" id="monedaBadge">Bs.</span>
     </div>
   </h1>
   <input type="text" id="buscador" placeholder="Buscar producto idéntico (ej. Taladro, Cemento...)" oninput="renderizar()">
@@ -73,7 +69,7 @@
 </div>
 
 <div class="contenedor">
-  <div id="listaProductos"><div class="estado-carga">⏳ Conectando con la base de datos...</div></div>
+  <div id="listaProductos"><div class="estado-carga">⏳ Cargando productos...</div></div>
   <div id="vistaMapa"></div>
 </div>
 
@@ -82,13 +78,11 @@
 <div class="modal" id="modalPublicar">
   <div class="modal-content">
     <h2 style="margin-top:0; font-size:1.15rem;">Publicar Producto o Servicio</h2>
-    
     <input type="file" id="inputFoto" accept="image/*" style="display:none" onchange="procesarFoto(event)">
     <button type="button" class="btn-foto" onclick="document.getElementById('inputFoto').click()">📷 Tomar Foto o Subir Imagen</button>
     <div class="preview-box" id="previewBox">
       <img id="imgPreview" src="" alt="Vista previa">
     </div>
-
     <input type="text" id="nuevoNombre" placeholder="Nombre exacto (ej. Taladro Bosch 550W)">
     <input type="number" id="nuevoPrecio" step="0.01" placeholder="Precio">
     <input type="number" id="nuevoStock" placeholder="Stock disponible (ej. 10)">
@@ -105,14 +99,14 @@
 <script>
   const SUPABASE_URL = 'https://supabase.co';
   const SUPABASE_KEY = 'sb_publishable_UNAGU727_9jqauoClzvgqg_tzegbOzy';
-  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   const mapaMonedas = {
     'BO': 'Bs.', 'US': 'USD $', 'MX': 'MXN $', 'AR': 'ARS $', 'CO': 'COP $',
     'CL': 'CLP $', 'PE': 'S/', 'ES': '€', 'BR': 'R$', 'EC': 'USD $', 'PY': 'Gs.', 'UY': '$U'
   };
   const region = (navigator.language.split('-')[1] || 'BO').toUpperCase();
-  const moneda = mapaMonedas[region] || '$';
+  const moneda = mapaMonedas[region] || 'Bs.';
   document.getElementById('monedaBadge').innerText = moneda;
 
   let userLat = -17.7833;
@@ -139,10 +133,8 @@
         const escala = maxAncho / img.width;
         canvas.width = maxAncho;
         canvas.height = img.height * escala;
-
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
         imagenBase64 = canvas.toDataURL('image/jpeg', 0.72);
         document.getElementById('imgPreview').src = imagenBase64;
         document.getElementById('previewBox').style.display = 'block';
@@ -159,7 +151,7 @@
       .order('created_at', { ascending: false });
 
     if (error) {
-      document.getElementById('listaProductos').innerHTML = `<div class="estado-carga">⚠️ Error al cargar datos: ${error.message}</div>`;
+      document.getElementById('listaProductos').innerHTML = `<div class="estado-carga">⚠️ Error: ${error.message}</div>`;
       return;
     }
 
@@ -192,3 +184,8 @@
           document.getElementById('gpsBadge').innerText = "⚠️ Activar ubicación";
           document.getElementById('gpsBadge').style.background = "#ef4444";
         },
+        { enableHighAccuracy: true }
+      );
+    }
+  }
+
